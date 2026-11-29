@@ -82,6 +82,42 @@ namespace Dapper.Tests
             row = await connection.QueryFirstAsync<HazNameId>("select 42 as Id").ConfigureAwait(false);
             Assert.Equal(42, row.Id);
         }
+
+        [FactSqlite]
+        public void Issue2141_StringHandlerSizeIsPreserved()
+        {
+            using var connection = GetSQLiteConnection();
+            var handler = new SizedStringHandler();
+            try
+            {
+                SqlMapper.RemoveTypeMap(typeof(string));
+                SqlMapper.AddTypeHandler(handler);
+
+                var result = connection.QuerySingle<string>("select @p", new { p = "hello" });
+                Assert.Equal("hello", result);
+                Assert.NotNull(handler.Parameter);
+                Assert.Equal(5, handler.Parameter!.Size);
+            }
+            finally
+            {
+                SqlMapper.ResetTypeHandlers();
+            }
+        }
+
+        private sealed class SizedStringHandler : SqlMapper.TypeHandler<string?>
+        {
+            public System.Data.IDbDataParameter? Parameter { get; private set; }
+
+            public override void SetValue(System.Data.IDbDataParameter parameter, string? value)
+            {
+                Parameter = parameter;
+                parameter.DbType = System.Data.DbType.String;
+                parameter.Value = value;
+                parameter.Size = Math.Max(1, value?.Length ?? 100);
+            }
+
+            public override string? Parse(object value) => value as string;
+        }
     }
 
     public class SqliteTests : SqliteTypeTestBase
