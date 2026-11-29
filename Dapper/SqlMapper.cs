@@ -2501,6 +2501,11 @@ namespace Dapper
                                 return sb!.Append(')').ToStringRecycle();
                             }
                         }
+                        if (value is string text && typeHandlers.ContainsKey(typeof(string)))
+                        {
+                            // string handlers own how strings are represented, so quote the text for the literal
+                            return "'" + text.Replace("'", "''") + "'";
+                        }
                         throw new NotSupportedException($"The type '{value.GetType().Name}' is not supported for SQL literals.");
                 }
             }
@@ -2854,7 +2859,7 @@ namespace Dapper
                     il.EmitCall(OpCodes.Callvirt, typeof(IDataParameter).GetProperty(nameof(IDataParameter.Value))!.GetSetMethod()!, null);// stack is now [parameters] [[parameters]] [parameter]
                 }
 
-                if (prop.PropertyType == typeof(string))
+                if (prop.PropertyType == typeof(string) && handler is null)
                 {
                     var endOfSize = il.DefineLabel();
                     var sizeLocal = GetSizeLocal();
